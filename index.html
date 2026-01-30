@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xadrez de Alta Visibilidade - Com Roque</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-deep: #130f2a5e;
+            --accent: #360bf5;
+            --board-light: #ffffff;
+            --board-dark: #bb2e2e;
+        }
+
+        body {
+            background-color: var(--bg-deep);
+            color: #f1f5f9;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            width: 100%;
+            max-width: 640px;
+        }
+
+        canvas#chessCanvas {
+            border: 8px solid #1e293b;
+            border-radius: 4px;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            width: 100%;
+            aspect-ratio: 1/1;
+            background-color: #1e293b;
+            touch-action: none;
+        }
+
+        .ui-panel {
+            background: #1e293b;
+            padding: 10px 20px;
+            border-radius: 8px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .score-val {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        #victory-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .btn-action {
+            background: var(--accent);
+            color: #000;
+            padding: 10px 20px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        #loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: var(--bg-deep);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        #auth-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.98);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .auth-card {
+            background: #1e293b;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            width: 90%;
+            max-width: 400px;
+        }
+
+        #welcome-overlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, var(--bg-deep) 0%, #1e1b4b 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+        }
+
+        .welcome-title {
+            font-size: 3rem;
+            font-weight: 900;
+            color: white;
+            text-shadow: 0 0 20px rgba(54, 11, 245, 0.6);
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+        .welcome-subtitle {
+            font-size: 1.5rem;
+            color: #94a3b8;
+            margin-bottom: 3rem;
+        }
+
+        .btn-giant {
+            font-size: 1.5rem;
+            padding: 1rem 4rem;
+            background: var(--accent);
+            color: white;
+            border-radius: 50px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 0 30px rgba(54, 11, 245, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn-giant:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px rgba(54, 11, 245, 0.6);
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 4px;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="welcome-overlay">
+        <h1 class="welcome-title">XADREZ</h1>
+        <p class="welcome-subtitle">Comece aqui</p>
+        <button id="start-btn" class="btn-giant">JOGUE</button>
+    </div>
+
+    <div id="auth-overlay" style="display: none;">
+        <div class="auth-card">
+            <h2 id="auth-title" class="text-2xl font-bold mb-6 text-center text-white">Login</h2>
+            <input type="text" id="username" placeholder="Usuário" class="input-field">
+            <input type="password" id="password" placeholder="Senha" class="input-field">
+            <button id="auth-main-btn" class="btn-action w-full mb-4">Entrar</button>
+            <p class="text-center text-sm text-slate-400">
+                <span id="auth-toggle-text">Não tem conta?</span>
+                <span id="auth-toggle-link" class="text-blue-500 cursor-pointer hover:underline">Cadastrar</span>
+            </p>
+            <p id="auth-message" class="text-red-500 text-xs mt-4 text-center hidden"></p>
+        </div>
+    </div>
+
+    <div id="loading-overlay" style="display: none;">A carregar peças...</div>
+
+    <div class="game-container">
+        <div class="ui-panel">
+            <div class="text-left">
+                <p class="text-[10px] uppercase text-slate-400 font-bold">Tu (Brancas)</p>
+                <div id="score-white" class="score-val">0</div>
+            </div>
+            <div class="text-center">
+                <div id="turn-display" class="text-xs font-bold uppercase text-white">Tua Vez</div>
+                <div id="check-alert" class="text-xs text-red-500 font-bold hidden animate-pulse">XEQUE!</div>
+            </div>
+            <div class="text-right">
+                <p class="text-[10px] uppercase text-slate-400 font-bold">IA (Pretas)</p>
+                <div id="score-black" class="score-val">0</div>
+            </div>
+        </div>
+
+        <div style="position: relative; width: 100%;">
+            <canvas id="chessCanvas"></canvas>
+            <div id="victory-screen">
+                <h2 class="text-2xl font-bold mb-4 text-white">FIM DE JOGO</h2>
+                <p id="winner-text" class="text-amber-500 mb-6"></p>
+                <div id="leaderboard" class="w-full max-w-xs mb-6 text-sm text-slate-300">
+                    <h3 class="font-bold mb-2 uppercase text-[10px] text-slate-500">Top 5 Scores</h3>
+                    <ul id="score-list" class="space-y-1"></ul>
+                </div>
+                <div class="flex gap-4">
+                    <button id="restart-victory-btn" class="btn-action">Recomeçar</button>
+                    <button id="quit-victory-btn" class="btn-action bg-red-600 hover:bg-red-500">Sair</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex gap-4 mt-2">
+            <button id="main-reset-btn" class="text-xs text-slate-500 hover:text-white uppercase font-bold">
+                Reiniciar Partida
+            </button>
+            <button id="quit-btn" class="text-xs text-red-500 hover:text-red-400 uppercase font-bold">
+                Sair da Partida
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const PIECE_SVG = {
+            p: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"/></svg>`,
+            n: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"/><path d="M24 18c.3 1.2 2.1 1.2 2.4 0" fill="none" stroke="{STROKE}" stroke-width="1.5"/></svg>`,
+            b: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 0 5-2 5H11c-2 0-2-5-2-5z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><path d="M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></g></svg>`,
+            r: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"><path d="M9 39h27v-3H9v3zM12 36v-15h21v15H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" stroke-linecap="butt"/><path d="M34 14l-3 3H14l-3-3" stroke-linecap="butt"/><path d="M31 17v12.5H14V17" stroke-linecap="butt"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5" stroke-linecap="butt"/><path d="M11 14h23" fill="none" stroke-linejoin="miter"/></g></svg>`,
+            q: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"><path d="M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM24.5 7.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM41 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0zM11 20c3 0 3-8 3-8s0 8 3 8 3-8 3-8 0 8 3 8 3-8 3-8 0 8 3 8 3-8 3-8 0 8 3 8h12c0 0-3 10-3 14H12c0 0-3-10-3-14h2z"/><path d="M9 37h27v-3H9v3zM12 34v-1h21v1H12z"/></g></svg>`,
+            k: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill="{FILL}" stroke="{STROKE}" stroke-width="1.5"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 4.5-11.25a4.5 4.5 0 1 0-9 0c0 3.75 4.5 11.25 4.5 11.25z" stroke-linecap="butt"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 9-10.5c0-6-9-10.5-9-10.5v7h-3.5v-7h-3v7h-5v-7h-3v7h-3.5v-7v10.5c0 6 9 10.5 9 10.5v7" stroke-linecap="butt"/></g></svg>`
+        };
+
+        const canvas = document.getElementById('chessCanvas');
+        const ctx = canvas.getContext('2d');
+        const tileSize = 80;
+        canvas.width = 640;
+        canvas.height = 640;
+
+        let board = [], currentTurn = 'white', scores = { white: 0, black: 0 };
+        let selected = null, validMoves = [], isCheck = false, gameActive = false;
+        let playerName = "";
+
+        const pieceImages = {};
+
+        function preloadPieces() {
+            const colors = {
+                white: { fill: '#FFFFFF', stroke: '#000000' },
+                black: { fill: '#000000', stroke: '#FFFFFF' }
+            };
+            const promises = [];
+            for (let type in PIECE_SVG) {
+                for (let color in colors) {
+                    promises.push(new Promise((resolve, reject) => {
+                        const svgString = PIECE_SVG[type].replace('{FILL}', colors[color].fill).replace('{STROKE}', colors[color].stroke);
+                        const img = new Image();
+                        img.onload = () => { pieceImages[`${color}_${type}`] = img; resolve(); };
+                        img.onerror = () => reject();
+                        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
+                    }));
+                }
+            }
+            return Promise.all(promises);
+        }
+
+        let isRegistering = false;
+
+        function toggleAuth() {
+            isRegistering = !isRegistering;
+            document.getElementById('auth-title').textContent = isRegistering ? 'Cadastrar' : 'Login';
+            document.getElementById('auth-main-btn').textContent = isRegistering ? 'Cadastrar' : 'Entrar';
+            document.getElementById('auth-toggle-text').textContent = isRegistering ? 'Já tem conta?' : 'Não tem conta?';
+            document.getElementById('auth-toggle-link').textContent = isRegistering ? 'Entrar' : 'Cadastrar';
+        }
+
+        document.getElementById('auth-toggle-link').onclick = toggleAuth;
+
+        document.getElementById('auth-main-btn').onclick = async () => {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            const msg = document.getElementById('auth-message');
+
+            if (!user || !pass) {
+                msg.textContent = "Preencha todos os campos.";
+                msg.classList.remove('hidden');
+                return;
+            }
+
+            const endpoint = isRegistering ? '/api/register' : '/api/login';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: user, password: pass })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    playerName = user;
+                    document.getElementById('auth-overlay').style.display = 'none';
+                    document.getElementById('loading-overlay').style.display = 'flex';
+                    initBoard();
+                } else {
+                    msg.textContent = data.error || "Erro na autenticação.";
+                    msg.classList.remove('hidden');
+                }
+            } catch (err) {
+                msg.textContent = "Erro ao conectar ao servidor.";
+                msg.classList.remove('hidden');
+            }
+        };
+
+        async function initBoard() {
+            board = Array(8).fill(null).map(() => Array(8).fill(null));
+            const setup = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+            for (let i = 0; i < 8; i++) {
+                board[0][i] = { type: setup[i], color: 'black', moved: false };
+                board[1][i] = { type: 'p', color: 'black', moved: false };
+                board[6][i] = { type: 'p', color: 'white', moved: false };
+                board[7][i] = { type: setup[i], color: 'white', moved: false };
+            }
+            gameActive = true; currentTurn = 'white'; selected = null; scores = { white: 0, black: 0 };
+            validMoves = []; isCheck = false;
+            document.getElementById('victory-screen').style.display = 'none';
+            document.getElementById('loading-overlay').style.display = 'none';
+            updateUI(); draw();
+        }
+
+        function getRawMoves(r, c, b, includeRoque = true) {
+            const p = b[r][c]; if (!p) return [];
+            const moves = [], enemy = p.color === 'white' ? 'black' : 'white';
+            const add = (nr, nc, cap, mt) => {
+                if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) return false;
+                if (!b[nr][nc]) { if (mt) moves.push({ r: nr, c: nc, cap: false }); return true; }
+                if (cap && b[nr][nc].color === enemy) moves.push({ r: nr, c: nc, cap: true });
+                return false;
+            };
+
+            if (p.type === 'p') {
+                const d = p.color === 'white' ? -1 : 1;
+                if (add(r + d, c, false, true) && (r === (p.color === 'white' ? 6 : 1))) add(r + d * 2, c, false, true);
+                add(r + d, c - 1, true, false); add(r + d, c + 1, true, false);
+            } else if (p.type === 'n') {
+                [[-2, 1], [-2, -1], [2, 1], [2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]].forEach(d => add(r + d[0], c + d[1], true, true));
+            } else if (p.type === 'k') {
+                [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]].forEach(d => add(r + d[0], c + d[1], true, true));
+
+                // Lógica de Roque
+                if (includeRoque && !p.moved && !isCheckState(p.color, b)) {
+                    // Roque Pequeno (Lado do Rei)
+                    const rSmall = b[r][7];
+                    if (rSmall && rSmall.type === 'r' && !rSmall.moved && !b[r][5] && !b[r][6]) {
+                        if (!isSquareAttacked(r, 5, p.color, b)) moves.push({ r, c: 6, roque: 'small' });
+                    }
+                    // Roque Grande (Lado da Rainha)
+                    const rBig = b[r][0];
+                    if (rBig && rBig.type === 'r' && !rBig.moved && !b[r][1] && !b[r][2] && !b[r][3]) {
+                        if (!isSquareAttacked(r, 3, p.color, b)) moves.push({ r, c: 2, roque: 'big' });
+                    }
+                }
+            } else {
+                const dirs = p.type === 'r' ? [[0, 1], [0, -1], [1, 0], [-1, 0]] : p.type === 'b' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+                dirs.forEach(d => {
+                    let nr = r + d[0], nc = c + d[1];
+                    while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                        if (!b[nr][nc]) moves.push({ r: nr, c: nc, cap: false });
+                        else { if (b[nr][nc].color === enemy) moves.push({ r: nr, c: nc, cap: true }); break; }
+                        nr += d[0]; nc += d[1];
+                    }
+                });
+            }
+            return moves;
+        }
+
+        function isSquareAttacked(r, c, color, b) {
+            const enemy = color === 'white' ? 'black' : 'white';
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    if (b[i][j] && b[i][j].color === enemy) {
+                        // Importante: Passamos false para evitar recursão infinita no roque
+                        if (getRawMoves(i, j, b, false).some(m => m.r === r && m.c === c)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function isCheckState(color, b) {
+            let king = null;
+            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] && b[r][c].type === 'k' && b[r][c].color === color) king = { r, c };
+            if (!king) return false;
+            return isSquareAttacked(king.r, king.c, color, b);
+        }
+
+        function executeMove(fR, fC, tR, tC, moveData = {}) {
+            if (board[tR][tC]) scores[currentTurn] += 10;
+
+            // Tratamento do Roque
+            if (moveData.roque) {
+                if (moveData.roque === 'small') {
+                    board[tR][5] = board[tR][7]; board[tR][7] = null;
+                    board[tR][5].moved = true;
+                } else if (moveData.roque === 'big') {
+                    board[tR][3] = board[tR][0]; board[tR][0] = null;
+                    board[tR][3].moved = true;
+                }
+            }
+
+            board[tR][tC] = board[fR][fC];
+            board[fR][fC] = null;
+            board[tR][tC].moved = true;
+
+            if (board[tR][tC].type === 'p' && (tR === 0 || tR === 7)) board[tR][tC].type = 'q';
+
+            currentTurn = currentTurn === 'white' ? 'black' : 'white';
+            isCheck = isCheckState(currentTurn, board);
+            updateUI(); draw();
+            if (currentTurn === 'black' && gameActive) makeAiMove();
+        }
+
+        function makeAiMove() {
+            setTimeout(() => {
+                let moves = [];
+                for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+                    if (board[r][c] && board[r][c].color === 'black') {
+                        getRawMoves(r, c, board).forEach(m => {
+                            const temp = board.map(row => [...row.map(cell => cell ? { ...cell } : null)]);
+                            temp[m.r][m.c] = temp[r][c]; temp[r][c] = null;
+                            if (!isCheckState('black', temp)) moves.push({ fR: r, fC: c, tR: m.r, tC: m.c, cap: m.cap, roque: m.roque });
+                        });
+                    }
+                }
+                if (moves.length === 0) return endGame(isCheck ? 'white' : 'draw');
+                const best = moves.find(m => m.cap) || moves.find(m => m.roque) || moves[Math.floor(Math.random() * moves.length)];
+                executeMove(best.fR, best.fC, best.tR, best.tC, best);
+            }, 500);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, 640, 640);
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    ctx.fillStyle = (r + c) % 2 === 0 ? "#ffffff" : "#475569";
+                    ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+                    if (selected && selected.r === r && selected.c === c) {
+                        ctx.fillStyle = "rgba(245, 158, 11, 0.5)";
+                        ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+                    }
+                    const move = validMoves.find(m => m.r === r && m.c === c);
+                    if (move) {
+                        ctx.fillStyle = move.cap ? "rgba(239, 68, 68, 0.6)" : (move.roque ? "rgba(59, 130, 246, 0.6)" : "rgba(34, 197, 94, 0.6)");
+                        ctx.beginPath();
+                        ctx.arc(c * tileSize + 40, r * tileSize + 40, move.cap ? 35 : 12, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    const p = board[r][c];
+                    if (p && pieceImages[`${p.color}_${p.type}`]) {
+                        ctx.drawImage(pieceImages[`${p.color}_${p.type}`], c * tileSize + 5, r * tileSize + 5, 70, 70);
+                    }
+                }
+            }
+        }
+
+        canvas.addEventListener('mousedown', e => {
+            if (!gameActive || currentTurn === 'black') return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (640 / rect.width);
+            const y = (e.clientY - rect.top) * (640 / rect.height);
+            const c = Math.floor(x / tileSize), r = Math.floor(y / tileSize);
+
+            const move = validMoves.find(m => m.r === r && m.c === c);
+            if (move) {
+                executeMove(selected.r, selected.c, r, c, move);
+                selected = null; validMoves = [];
+            } else if (board[r][c] && board[r][c].color === 'white') {
+                selected = { r, c };
+                validMoves = getRawMoves(r, c, board).filter(m => {
+                    const temp = board.map(row => [...row.map(cell => cell ? { ...cell } : null)]);
+                    // Simular movimento básico para validação de xeque
+                    temp[m.r][m.c] = temp[r][c]; temp[r][c] = null;
+                    return !isCheckState('white', temp);
+                });
+            } else { selected = null; validMoves = []; }
+            draw();
+        });
+
+        function updateUI() {
+            document.getElementById('score-white').textContent = scores.white;
+            document.getElementById('score-black').textContent = scores.black;
+            document.getElementById('turn-display').textContent = currentTurn === 'white' ? 'Tua Vez' : 'IA a Pensar...';
+            document.getElementById('check-alert').classList.toggle('hidden', !isCheck);
+        }
+
+        async function endGame(winner) {
+            gameActive = false;
+            document.getElementById('victory-screen').style.display = 'flex';
+            const winText = document.getElementById('winner-text');
+            if (winner === 'white') winText.textContent = "Vitória das Brancas!";
+            else if (winner === 'black') winText.textContent = "A IA venceu!";
+            else winText.textContent = "Empate por Afogamento!";
+
+            // Save score
+            try {
+                await fetch('/api/score', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ player_name: playerName, score: scores.white })
+                });
+                loadLeaderboard();
+            } catch (err) {
+                console.error("Erro ao salvar pontuação:", err);
+            }
+        }
+
+        async function loadLeaderboard() {
+            try {
+                const res = await fetch('/api/scores');
+                const data = await res.json();
+                const list = document.getElementById('score-list');
+                list.innerHTML = data.slice(0, 5).map(s => `
+                    <li class="flex justify-between">
+                        <span>${s.player_name}</span>
+                        <span class="font-bold text-amber-500">${s.score}</span>
+                    </li>
+                `).join('');
+            } catch (err) {
+                console.error("Erro ao carregar ranking:", err);
+            }
+        }
+
+        document.getElementById('main-reset-btn').onclick = initBoard;
+        document.getElementById('restart-victory-btn').onclick = initBoard;
+
+        document.getElementById('quit-btn').onclick = () => {
+            gameActive = false;
+            playerName = "";
+            document.getElementById('auth-overlay').style.display = 'flex';
+            document.getElementById('victory-screen').style.display = 'none';
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+        };
+
+        document.getElementById('quit-victory-btn').onclick = document.getElementById('quit-btn').onclick;
+
+        document.getElementById('start-btn').onclick = () => {
+            document.getElementById('welcome-overlay').style.display = 'none';
+            document.getElementById('auth-overlay').style.display = 'flex';
+        };
+
+        preloadPieces();
+    </script>
+</body>
+
+</html>
